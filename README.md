@@ -1,119 +1,58 @@
-# Automatic Sensor-Based LED Control System Using STM32
+# Push-Button-Controlled-LED-Using-STM32-Microcontroller
 
 ## Aim
-
-To interface a digital sensor with an STM32 microcontroller and automatically control an LED according to the sensor output.
+To interface an external push button with an STM32 microcontroller and control the state of an LED based on the push-button input.
 
 ## Apparatus Required
-
-| S. No. | Component | Quantity |
-|---:|---|---:|
-| 1 | STM32 development board | 1 |
-| 2 | Digital sensor or push button | 1 |
-| 3 | LED | 1 |
-| 4 | 220–330 Ω resistor | 1 |
-| 5 | Breadboard | 1 |
-| 6 | Jumper wires | As required |
-| 7 | USB cable | 1 |
+S. No. Component Quantity 1 STM32 development board 1 2 Push button 1 3 LED 1 4 220–330 Ω resistor 1 5 10 kΩ resistor 1 6 Breadboard 1 7 Jumper wires As required 8 USB cable 1
 
 ## Algorithm
-~~~
-The sensor continuously detects the required environmental condition.
-The sensor output is given to an STM32 GPIO input pin.
-The STM32 processes the sensor signal.
-If the programmed condition is satisfied, STM32 sets the LED GPIO HIGH.
-Otherwise, it sets the LED GPIO LOW.
-Thus, the LED operates automatically without manual switching.
-~~~
+Step 1: Start the program.
+Step 2: Initialize the HAL library, system clock (64 MHz), and UART peripheral. 
+Step 3: Enable clocks for GPIO Port A and Port C. 
+Step 4: Configure pin PA5 (LD2) as digital output push-pull and pin PC13 (B1) as digital input with internal pull-up. 
+Step 5: Set the initial state of the LED (PA5) to OFF (GPIO_PIN_RESET). 
+Step 6: Initialize tracking variable last_toggle_time = 0 and set blink_interval_ms = 200. 
+Step 7: Enter the infinite loop (while(1)). 
+Step 8: Read the button state at pin PC13 using HAL_GPIO_ReadPin(). 
+Step 9: Check if the button is pressed (active LOW: GPIO_PIN_RESET): If Pressed: Check if (HAL_GetTick() - last_toggle_time) >= blink_interval_ms. If the condition is met, update last_toggle_time = HAL_GetTick() and toggle the LED state (HAL_GPIO_TogglePin()). If Released (GPIO_PIN_SET): Force the LED OFF immediately (HAL_GPIO_WritePin() to RESET).
+Step 10: Repeat from Step 8 continuously.
+Step 11: Stop (program loop runs indefinitely).
 
 ## Program
-~~~
+```
 /* USER CODE BEGIN Header */
 /**
   ******************************************************************************
   * @file           : main.c
-  * @brief          : Main program body
-  ******************************************************************************
-  * @attention
-  *
-  * Copyright (c) 2026 STMicroelectronics.
-  * All rights reserved.
-  *
-  * This software is licensed under terms that can be found in the LICENSE file
-  * in the root directory of this software component.
-  * If no LICENSE file comes with this software, it is provided AS-IS.
-  *
+  * @brief          : Main program body (Blink LED only on button hold)
   ******************************************************************************
   */
 /* USER CODE END Header */
+
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
 
-/* Private includes ----------------------------------------------------------*/
-/* USER CODE BEGIN Includes */
+/* Board Pin Fallbacks if not configured in STM32CubeMX / main.h */
+#ifndef B1_Pin
+#define B1_Pin            GPIO_PIN_13
+#define B1_GPIO_Port      GPIOC
+#endif
 
-/* USER CODE END Includes */
-
-/* Private typedef -----------------------------------------------------------*/
-/* USER CODE BEGIN PTD */
-
-/* USER CODE END PTD */
-
-/* Private define ------------------------------------------------------------*/
-/* USER CODE BEGIN PD */
-
-/* USER CODE END PD */
-
-/* Private macro -------------------------------------------------------------*/
-/* USER CODE BEGIN PM */
-
-/* USER CODE END PM */
+#ifndef LD2_Pin
+#define LD2_Pin           GPIO_PIN_5
+#define LD2_GPIO_Port     GPIOA
+#endif
 
 /* Private variables ---------------------------------------------------------*/
 UART_HandleTypeDef huart2;
-
-/* USER CODE BEGIN PV */
-
-/* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
 void SystemClock_Config(void);
 static void MX_GPIO_Init(void);
 static void MX_USART2_UART_Init(void);
-/* USER CODE BEGIN PFP */
-
-/* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
-
-
-const uint8_t digitCode[10] =
-{
-0x3F, //0
-0x06, //1
-0x5B, //2
-0x4F, //3
-0x66, //4
-0x6D, //5
-0x7D, //6
-0x07, //7
-0x7F, //8
-0x6F //9
-};
-
-void DisplayDigit(uint8_t value)
-{
-HAL_GPIO_WritePin(GPIOA, GPIO_PIN_0, (value & (1<<0)) ? GPIO_PIN_SET : GPIO_PIN_RESET);
-HAL_GPIO_WritePin(GPIOA, GPIO_PIN_1, (value & (1<<1)) ? GPIO_PIN_SET : GPIO_PIN_RESET);
-HAL_GPIO_WritePin(GPIOA, GPIO_PIN_2, (value & (1<<2)) ? GPIO_PIN_SET : GPIO_PIN_RESET);
-HAL_GPIO_WritePin(GPIOA, GPIO_PIN_3, (value & (1<<3)) ? GPIO_PIN_SET : GPIO_PIN_RESET);
-HAL_GPIO_WritePin(GPIOA, GPIO_PIN_4, (value & (1<<4)) ? GPIO_PIN_SET : GPIO_PIN_RESET);
-HAL_GPIO_WritePin(GPIOA, GPIO_PIN_5, (value & (1<<5)) ? GPIO_PIN_SET : GPIO_PIN_RESET);
-HAL_GPIO_WritePin(GPIOA, GPIO_PIN_6, (value & (1<<6)) ? GPIO_PIN_SET : GPIO_PIN_RESET);
-}
-/* USER CODE BEGIN 0 */
-
-/* USER CODE END 0 */
 
 /**
   * @brief  The application entry point.
@@ -121,85 +60,84 @@ HAL_GPIO_WritePin(GPIOA, GPIO_PIN_6, (value & (1<<6)) ? GPIO_PIN_SET : GPIO_PIN_
   */
 int main(void)
 {
+    /* Reset of all peripherals, Initializes the Flash interface and the Systick. */
+    HAL_Init();
 
-  /* USER CODE BEGIN 1 */
+    /* Configure the system clock (64 MHz for STM32G0) */
+    SystemClock_Config();
 
-  /* USER CODE END 1 */
+    /* Initialize all configured peripherals */
+    MX_GPIO_Init();
+    MX_USART2_UART_Init();
 
-  /* MCU Configuration--------------------------------------------------------*/
+    /* Non-blocking blink tracking variables */
+    uint32_t last_toggle_time = 0;
+    const uint32_t blink_interval_ms = 200; /* Toggle every 200 ms (500 ms full cycle) */
 
-  /* Reset of all peripherals, Initializes the Flash interface and the Systick. */
-  HAL_Init();
-
-  /* USER CODE BEGIN Init */
-
-  /* USER CODE END Init */
-
-  /* Configure the system clock */
-  SystemClock_Config();
-
-  /* USER CODE BEGIN SysInit */
-
-  /* USER CODE END SysInit */
-
-  /* Initialize all configured peripherals */
-  MX_GPIO_Init();
-  MX_USART2_UART_Init();
-  /* USER CODE BEGIN 2 */
-
-  /* USER CODE END 2 */
-
-  /* Infinite loop */
-  /* USER CODE BEGIN WHILE */
-  while (1)
-  {
-	  for(uint8_t i = 0; i < 10; i++)
-	  {
-	  DisplayDigit(digitCode[i]);
-	  HAL_Delay(1000);
-	  }
-  }
-  /* USER CODE END 3 */
+    /* Infinite loop */
+    while (1)
+    {
+        /*
+         * Active LOW pushbutton:
+         * Pressed  -> GPIO_PIN_RESET
+         * Released -> GPIO_PIN_SET
+         */
+        if (HAL_GPIO_ReadPin(B1_GPIO_Port, B1_Pin) == GPIO_PIN_RESET)
+        {
+            /* Button held: toggle LED at non-blocking intervals */
+            if (HAL_GetTick() - last_toggle_time >= blink_interval_ms)
+            {
+                last_toggle_time = HAL_GetTick();
+                HAL_GPIO_TogglePin(LD2_GPIO_Port, LD2_Pin);
+            }
+        }
+        else
+        {
+            /* Button released: force LED off immediately */
+            HAL_GPIO_WritePin(LD2_GPIO_Port, LD2_Pin, GPIO_PIN_RESET);
+        }
+    }
 }
 
 /**
-  * @brief System Clock Configuration
+  * @brief System Clock Configuration for STM32G071xx
   * @retval None
   */
 void SystemClock_Config(void)
 {
-  RCC_OscInitTypeDef RCC_OscInitStruct = {0};
-  RCC_ClkInitTypeDef RCC_ClkInitStruct = {0};
+    RCC_OscInitTypeDef RCC_OscInitStruct = {0};
+    RCC_ClkInitTypeDef RCC_ClkInitStruct = {0};
 
-  /** Configure the main internal regulator output voltage
-  */
-  HAL_PWREx_ControlVoltageScaling(PWR_REGULATOR_VOLTAGE_SCALE1);
+    /* Configure the main internal regulator output voltage */
+    HAL_PWREx_ControlVoltageScaling(PWR_REGULATOR_VOLTAGE_SCALE1);
 
-  /** Initializes the RCC Oscillators according to the specified parameters
-  * in the RCC_OscInitTypeDef structure.
-  */
-  RCC_OscInitStruct.OscillatorType = RCC_OSCILLATORTYPE_HSI;
-  RCC_OscInitStruct.HSIState = RCC_HSI_ON;
-  RCC_OscInitStruct.HSIDiv = RCC_HSI_DIV1;
-  RCC_OscInitStruct.HSICalibrationValue = RCC_HSICALIBRATION_DEFAULT;
-  RCC_OscInitStruct.PLL.PLLState = RCC_PLL_NONE;
-  if (HAL_RCC_OscConfig(&RCC_OscInitStruct) != HAL_OK)
-  {
-    Error_Handler();
-  }
+    /* Initializes the RCC Oscillators (HSI -> 16 MHz, PLL -> 64 MHz) */
+    RCC_OscInitStruct.OscillatorType      = RCC_OSCILLATORTYPE_HSI;
+    RCC_OscInitStruct.HSIState            = RCC_HSI_ON;
+    RCC_OscInitStruct.HSIDiv              = RCC_HSI_DIV1;
+    RCC_OscInitStruct.HSICalibrationValue = RCC_HSICALIBRATION_DEFAULT;
+    RCC_OscInitStruct.PLL.PLLState        = RCC_PLL_ON;
+    RCC_OscInitStruct.PLL.PLLSource       = RCC_PLLSOURCE_HSI;
+    RCC_OscInitStruct.PLL.PLLM            = RCC_PLLM_DIV1;
+    RCC_OscInitStruct.PLL.PLLN            = 8;
+    RCC_OscInitStruct.PLL.PLLP            = RCC_PLLP_DIV2;
+    RCC_OscInitStruct.PLL.PLLR            = RCC_PLLR_DIV2;
 
-  /** Initializes the CPU, AHB and APB buses clocks
-  */
-  RCC_ClkInitStruct.ClockType = RCC_CLOCKTYPE_HCLK|RCC_CLOCKTYPE_SYSCLK
-                              |RCC_CLOCKTYPE_PCLK1;
-  RCC_ClkInitStruct.SYSCLKSource = RCC_SYSCLKSOURCE_HSI;
-  RCC_ClkInitStruct.AHBCLKDivider = RCC_SYSCLK_DIV1;
-  RCC_ClkInitStruct.APB1CLKDivider = RCC_HCLK_DIV1;
+    if (HAL_RCC_OscConfig(&RCC_OscInitStruct) != HAL_OK)
+    {
+        Error_Handler();
+    }
 
-  if (HAL_RCC_ClockConfig(&RCC_ClkInitStruct, FLASH_LATENCY_0) != HAL_OK)
-  {
-    Error_Handler();
-  }
+    /* Initializes the CPU and AHB/APB clocks (G0 has a single PCLK1 bus) */
+    RCC_ClkInitStruct.ClockType = RCC_CLOCKTYPE_HCLK | RCC_CLOCKTYPE_SYSCLK | RCC_CLOCKTYPE_PCLK1;
+    RCC_ClkInitStruct.SYSCLKSource   = RCC_SYSCLKSOURCE_PLLCLK;
+    RCC_ClkInitStruct.AHBCLKDivider  = RCC_SYSCLK_DIV1;
+    RCC_ClkInitStruct.APB1CLKDivider = RCC_HCLK_DIV1;
+
+    if (HAL_RCC_ClockConfig(&RCC_ClkInitStruct, FLASH_LATENCY_2) != HAL_OK)
+    {
+        Error_Handler();
+    }
 }
 
 /**
@@ -209,45 +147,22 @@ void SystemClock_Config(void)
   */
 static void MX_USART2_UART_Init(void)
 {
+    huart2.Instance                    = USART2;
+    huart2.Init.BaudRate               = 115200;
+    huart2.Init.WordLength             = UART_WORDLENGTH_8B;
+    huart2.Init.StopBits               = UART_STOPBITS_1;
+    huart2.Init.Parity                 = UART_PARITY_NONE;
+    huart2.Init.Mode                   = UART_MODE_TX_RX;
+    huart2.Init.HwFlowCtl              = UART_HWCONTROL_NONE;
+    huart2.Init.OverSampling           = UART_OVERSAMPLING_16;
+    huart2.Init.OneBitSampling         = UART_ONE_BIT_SAMPLE_DISABLE;
+    huart2.Init.ClockPrescaler         = UART_PRESCALER_DIV1;
+    huart2.AdvancedInit.AdvFeatureInit = UART_ADVFEATURE_NO_INIT;
 
-  /* USER CODE BEGIN USART2_Init 0 */
-
-  /* USER CODE END USART2_Init 0 */
-
-  /* USER CODE BEGIN USART2_Init 1 */
-
-  /* USER CODE END USART2_Init 1 */
-  huart2.Instance = USART2;
-  huart2.Init.BaudRate = 115200;
-  huart2.Init.WordLength = UART_WORDLENGTH_8B;
-  huart2.Init.StopBits = UART_STOPBITS_1;
-  huart2.Init.Parity = UART_PARITY_NONE;
-  huart2.Init.Mode = UART_MODE_TX_RX;
-  huart2.Init.HwFlowCtl = UART_HWCONTROL_NONE;
-  huart2.Init.OverSampling = UART_OVERSAMPLING_16;
-  huart2.Init.OneBitSampling = UART_ONE_BIT_SAMPLE_DISABLE;
-  huart2.Init.ClockPrescaler = UART_PRESCALER_DIV1;
-  huart2.AdvancedInit.AdvFeatureInit = UART_ADVFEATURE_NO_INIT;
-  if (HAL_UART_Init(&huart2) != HAL_OK)
-  {
-    Error_Handler();
-  }
-  if (HAL_UARTEx_SetTxFifoThreshold(&huart2, UART_TXFIFO_THRESHOLD_1_8) != HAL_OK)
-  {
-    Error_Handler();
-  }
-  if (HAL_UARTEx_SetRxFifoThreshold(&huart2, UART_RXFIFO_THRESHOLD_1_8) != HAL_OK)
-  {
-    Error_Handler();
-  }
-  if (HAL_UARTEx_DisableFifoMode(&huart2) != HAL_OK)
-  {
-    Error_Handler();
-  }
-  /* USER CODE BEGIN USART2_Init 2 */
-
-  /* USER CODE END USART2_Init 2 */
-
+    if (HAL_UART_Init(&huart2) != HAL_OK)
+    {
+        Error_Handler();
+    }
 }
 
 /**
@@ -257,34 +172,28 @@ static void MX_USART2_UART_Init(void)
   */
 static void MX_GPIO_Init(void)
 {
-  GPIO_InitTypeDef GPIO_InitStruct = {0};
-  /* USER CODE BEGIN MX_GPIO_Init_1 */
+    GPIO_InitTypeDef GPIO_InitStruct = {0};
 
-  /* USER CODE END MX_GPIO_Init_1 */
+    /* GPIO Ports Clock Enable */
+    __HAL_RCC_GPIOA_CLK_ENABLE();
+    __HAL_RCC_GPIOC_CLK_ENABLE();
 
-  /* GPIO Ports Clock Enable */
-  __HAL_RCC_GPIOC_CLK_ENABLE();
-  __HAL_RCC_GPIOF_CLK_ENABLE();
-  __HAL_RCC_GPIOA_CLK_ENABLE();
+    /* LED initial state = OFF */
+    HAL_GPIO_WritePin(LD2_GPIO_Port, LD2_Pin, GPIO_PIN_RESET);
 
-  /*Configure GPIO pin Output Level */
-  HAL_GPIO_WritePin(LED_GREEN_GPIO_Port, LED_GREEN_Pin, GPIO_PIN_RESET);
+    /* Configure LED pin (PA5) */
+    GPIO_InitStruct.Pin   = LD2_Pin;
+    GPIO_InitStruct.Mode  = GPIO_MODE_OUTPUT_PP;
+    GPIO_InitStruct.Pull  = GPIO_NOPULL;
+    GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
+    HAL_GPIO_Init(LD2_GPIO_Port, &GPIO_InitStruct);
 
-  /*Configure GPIO pin : LED_GREEN_Pin */
-  GPIO_InitStruct.Pin = LED_GREEN_Pin;
-  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
-  GPIO_InitStruct.Pull = GPIO_NOPULL;
-  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_HIGH;
-  HAL_GPIO_Init(LED_GREEN_GPIO_Port, &GPIO_InitStruct);
-
-  /* USER CODE BEGIN MX_GPIO_Init_2 */
-
-  /* USER CODE END MX_GPIO_Init_2 */
+    /* Configure Button pin (PC13) */
+    GPIO_InitStruct.Pin  = B1_Pin;
+    GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
+    GPIO_InitStruct.Pull = GPIO_PULLUP;
+    HAL_GPIO_Init(B1_GPIO_Port, &GPIO_InitStruct);
 }
-
-/* USER CODE BEGIN 4 */
-
-/* USER CODE END 4 */
 
 /**
   * @brief  This function is executed in case of error occurrence.
@@ -292,35 +201,21 @@ static void MX_GPIO_Init(void)
   */
 void Error_Handler(void)
 {
-  /* USER CODE BEGIN Error_Handler_Debug */
-  /* User can add his own implementation to report the HAL error return state */
-  __disable_irq();
-  while (1)
-  {
-  }
-  /* USER CODE END Error_Handler_Debug */
+    __disable_irq();
+    while (1)
+    {
+    }
 }
+
 #ifdef USE_FULL_ASSERT
-/**
-  * @brief  Reports the name of the source file and the source line number
-  *         where the assert_param error has occurred.
-  * @param  file: pointer to the source file name
-  * @param  line: assert_param error line source number
-  * @retval None
-  */
 void assert_failed(uint8_t *file, uint32_t line)
 {
-  /* USER CODE BEGIN 6 */
-  /* User can add his own implementation to report the file name and line number,
-     ex: printf("Wrong parameters value: file %s on line %d\r\n", file, line) */
-  /* USER CODE END 6 */
 }
-#endif /* USE_FULL_ASSERT */
-~~~
-## Circuit Diagram
+#endif
+```
 
-<img width="420" height="761" alt="image" src="https://github.com/user-attachments/assets/f35ab9e9-a64b-4b4c-8e65-0c4fb73ba9a4" />
+## OUTPUT
+<img width="619" height="631" alt="image" src="https://github.com/user-attachments/assets/16d98235-c479-49fe-b583-a643b0bcddda" />
 
-## Result
-
-The digital sensor was successfully interfaced with the STM32 microcontroller. The LED connected to `PA5` turned ON when the sensor input at `PA0` was HIGH and turned OFF when the sensor input was LOW.
+## RESULT
+The push button was successfully interfaced with the STM32 microcontroller. The LED connected to PA5 turned ON when the push button connected to PA0 was pressed (logic HIGH) and turned OFF when the push button was released (logic LOW).
